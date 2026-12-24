@@ -96,6 +96,11 @@ async function answer(request, env) {
 
   // If the secret code was never set up, stay locked.
   if (!env.ACCESS_CODE) return Response.json({ error: "The app is not set up yet." }, { status: 503 });
+  // Too many tries in one minute? Make them wait, even if the code is right.
+  const visitor = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  if (env.GUESS_LIMIT && !(await env.GUESS_LIMIT.limit({ key: visitor })).success) {
+    return Response.json({ error: "Too many tries. Wait a minute, then try again." }, { status: 429 });
+  }
   if (!(await hasRightCode(request, env))) {
     return Response.json({ error: "Wrong code." }, { status: 401 });
   }

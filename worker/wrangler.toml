@@ -20,3 +20,9 @@ binding = "DB"
 database_name = "reminder-assistant"
 database_id = "27c99c77-76ed-46b4-ae1b-4b94e873a139"
 preview_database_id = "00000000-0000-0000-0000-000000000000"
+
+# Slow down anyone guessing the secret code: 20 tries a minute from one address.
+[[ratelimits]]
+name = "GUESS_LIMIT"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
