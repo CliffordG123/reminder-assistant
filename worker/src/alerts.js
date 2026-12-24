@@ -1,0 +1,62 @@
+// The alarm clock. Cloudflare runs this once a minute.
+import { sendPush } from "./push.js";
+
+const MINUTE = 60_000;
+const MAX_ATTEMPTS = 10;
+
+export async function sendDueReminders(env, isDue, assistantName) {
+  const now = Date.now();
+  // Small limits keep us inside Cloudflare's free plan. Leftovers go out next minute.
+  const { results: devices } = await env.DB.prepare(
+    "SELECT id, endpoint, p256dh, auth FROM devices ORDER BY created_at DESC LIMIT 3"
+  ).all();
+  if (devices.length === 0) return; // No phone yet, so reminders keep waiting.
+
+  const { results: waiting } = await env.DB.prepare(
+    `SELECT id, title, due_at, attempts FROM reminders
+     WHERE sent_at IS NULL AND failed_at IS NULL AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+     ORDER BY due_at LIMIT 5`
+  ).bind(now).all();
+
+  const notes = new Map();
+  for (const reminder of waiting) {
+    if (!isDue(reminder.due_at, now)) continue; // <- your rule from Lesson 1
+
+    // Claim it first, so two runs can't both send it. If we crash, it is retried later.
+    const wait = Math.min(2 ** (reminder.attempts + 1), 60) * MINUTE;
+    const claim = await env.DB.prepare(
+      "UPDATE reminders SET attempts = attempts + 1, next_attempt_at = ? WHERE id = ? AND attempts = ? AND sent_at IS NULL"
+    ).bind(now + wait, reminder.id, reminder.attempts).run();
+    if (claim.meta.changes !== 1) continue;
+
+    const message = JSON.stringify({ id: reminder.id, title: assistantName, body: reminder.title });
+    let sent = false;
+    let problem = "no working phone";
+    for (const device of [...devices]) {
+      try {
+        const status = await sendPush(device, message, env, notes);
+        if (status >= 200 && status < 300) {
+          sent = true;
+        } else {
+          problem = `push service said ${status}`;
+          if (status === 404 || status === 410) { // This phone turned alerts off.
+            await env.DB.prepare("DELETE FROM devices WHERE id = ?").bind(device.id).run();
+            devices.splice(devices.indexOf(device), 1);
+          }
+        }
+      } catch (error) {
+        problem = `could not send (${error.name})`;
+      }
+    }
+
+    if (sent) {
+      await env.DB.prepare("UPDATE reminders SET sent_at = ?, last_error = NULL WHERE id = ?")
+        .bind(Date.now(), reminder.id).run();
+    } else {
+      console.warn(`Reminder ${reminder.id}: ${problem}`); // Never log the reminder's words.
+      const failed = reminder.attempts + 1 >= MAX_ATTEMPTS ? Date.now() : null;
+      await env.DB.prepare("UPDATE reminders SET last_error = ?, failed_at = ? WHERE id = ?")
+        .bind(problem, failed, reminder.id).run();
+    }
+  }
+}

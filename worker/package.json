@@ -1,0 +1,5 @@
+{
+  "name": "reminder-assistant-worker",
+  "private": true,
+  "type": "module"
+}

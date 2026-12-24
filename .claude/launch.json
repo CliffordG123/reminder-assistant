@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "max",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "wrangler@4.177.0", "dev", "--cwd", "worker", "--assets", "../docs", "--ip", "127.0.0.1", "--port", "8787"],
+      "port": 8787
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+import { sendDueReminders } from "./alerts.js";
+import { fromBase64Url } from "./push.js";
+
+// LESSON 1: a tiny backend.
+//
+// This is the "API (the door)" from your cheat sheet.
+// It waits for a request, then sends back an answer.
+// The language is JavaScript. It looks a lot like C#.
+//
+//   C#:          string name = "Sam";
+//   JavaScript:  const name = "Sam";      <- no type needed
+
+
+// ---- GAP 1 -------------------------------------------------
+// Give your assistant a name. Type it between the quotes.
+const assistantName = "Max";
+
+
+// ---- GAP 2 -------------------------------------------------
+// Is it time to send this reminder?
+//
+//   dueAt = the time the reminder should go off
+//   now   = the time right this moment
+//
+// Both are plain numbers. A later time is a bigger number.
+// Replace the word  false  with a comparison of now and dueAt.
+// Hint: a reminder that is exactly on time should count as due.
+export function isDue(dueAt, now) {
+  return now >= dueAt;
+}
+
+
+// ---- No gaps below. Just read it. --------------------------
+
+// The lock: is the secret code in this request the right one?
+async function hasRightCode(request, env) {
+  const given = request.headers.get("Authorization") ?? "";
+  const hash = async (value) =>
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+  const [a, b] = await Promise.all([hash(given), hash(`Bearer ${env.ACCESS_CODE}`)]);
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a[i] ^ b[i];
+  return difference === 0;
+}
+
+// Only real push services may receive alerts.
+function isPushAddress(value, env) {
+  if (typeof value !== "string" || value.length > 2000 || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  if (env.TEST_PUSH_ORIGIN && url.origin === env.TEST_PUSH_ORIGIN) return true; // tests only
+  return url.protocol === "https:" && url.port === "" && (
+    url.hostname.endsWith(".push.apple.com") ||
+    url.hostname === "fcm.googleapis.com" ||
+    url.hostname === "updates.push.services.mozilla.com" ||
+    url.hostname.endsWith(".notify.windows.com")
+  );
+}
+
+function hasLength(value, length) {
+  try {
+    return typeof value === "string" && fromBase64Url(value).length === length;
+  } catch {
+    return false;
+  }
+}
+
+async function answer(request, env) {
+  const route = `${request.method} ${new URL(request.url).pathname}`;
+
+  // Saying hi is the only thing that works without the code.
+  if (route === "GET /hello") {
+    return Response.json({ message: `Hi, I am ${assistantName}!` });
+  }
+
+  // If the secret code was never set up, stay locked.
+  if (!env.ACCESS_CODE) return Response.json({ error: "Max is not set up yet." }, { status: 503 });
+  if (!(await hasRightCode(request, env))) {
+    return Response.json({ error: "Wrong code." }, { status: 401 });
+  }
+
+  // Show every saved reminder, soonest first.
+  if (route === "GET /reminders") {
+    const { results } = await env.DB.prepare(
+      "SELECT id, title, due_at, sent_at, failed_at FROM reminders ORDER BY due_at DESC LIMIT 100"
+    ).all();
+    return Response.json(results.reverse());
+  }
+
+  // Save a new reminder.
+  if (route === "POST /reminders") {
+    const body = await request.json().catch(() => null);
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    if (title === "" || title.length > 200) {
+      return Response.json({ error: "Please type a reminder." }, { status: 400 });
+    }
+    if (!Number.isSafeInteger(body.dueAt) || body.dueAt <= Date.now()) {
+      return Response.json({ error: "Please pick a time in the future." }, { status: 400 });
+    }
+    await env.DB.prepare("INSERT INTO reminders (title, due_at) VALUES (?, ?)")
+      .bind(title, body.dueAt).run();
+    return Response.json({ ok: true }, { status: 201 });
+  }
+
+  // The phone needs this public key before it can ask for alerts.
+  if (route === "GET /push-key") {
+    return Response.json({ key: env.VAPID_PUBLIC_KEY });
+  }
+
+  // Remember a phone that wants alerts.
+  if (route === "POST /devices") {
+    const body = await request.json().catch(() => null);
+    const { p256dh, auth } = body?.keys ?? {};
+    if (!isPushAddress(body?.endpoint, env) || !hasLength(p256dh, 65) || !hasLength(auth, 16)) {
+      return Response.json({ error: "That phone can't be added." }, { status: 400 });
+    }
+    await env.DB.prepare(
+      `INSERT INTO devices (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`
+    ).bind(body.endpoint, p256dh, auth, Date.now()).run();
+    return Response.json({ ok: true }, { status: 201 });
+  }
+
+  // Any other address: 404 means "not found".
+  return Response.json({ error: "Not found" }, { status: 404 });
+}
+
+export default {
+  // Cloudflare runs "fetch" every time someone visits the backend.
+  async fetch(request, env = {}) {
+    // Browsers ask first (OPTIONS) before our web page may talk to Max.
+    const response = request.method === "OPTIONS"
+      ? new Response(null, { status: 204 })
+      : await answer(request, env);
+    response.headers.set("Cache-Control", "no-store");
+    if (env.PAGE_ORIGIN) {
+      response.headers.set("Access-Control-Allow-Origin", env.PAGE_ORIGIN);
+      response.headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      response.headers.set("Access-Control-Allow-Methods", "GET, POST");
+    }
+    return response;
+  },
+
+  // Cloudflare runs "scheduled" once a minute.
+  async scheduled(event, env) {
+    await sendDueReminders(env, isDue, assistantName);
+  },
+};

@@ -1,0 +1,22 @@
+# Settings for Cloudflare's tool, "wrangler".
+name = "reminder-assistant"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+send_metrics = false
+workers_dev = true
+preview_urls = false
+
+# Run the alarm clock every minute.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+VAPID_SUBJECT = "https://cliffordg123.github.io"  # tells push services which site sends the alerts
+PAGE_ORIGIN = "https://cliffordg123.github.io"    # the only website allowed to talk to Max
+
+# The database. "preview" is the practice one on this PC. The ids are not secrets.
+[[d1_databases]]
+binding = "DB"
+database_name = "reminder-assistant"
+database_id = "27c99c77-76ed-46b4-ae1b-4b94e873a139"
+preview_database_id = "00000000-0000-0000-0000-000000000000"

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Max</title>
+  <meta name="theme-color" content="#11151c">
+  <meta name="referrer" content="no-referrer">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Max</h1>
+
+    <form id="lock" hidden>
+      <label for="code">Your secret code</label>
+      <input id="code" type="password" autocomplete="current-password" required>
+      <button>Unlock</button>
+      <p id="lock-message" role="status"></p>
+    </form>
+
+    <div id="app" hidden>
+    <section id="alerts">
+      <p id="alerts-message" role="status"></p>
+      <button id="alerts-button" type="button" hidden>Turn on alerts</button>
+    </section>
+    <form id="form">
+      <label for="title">Remind me to</label>
+      <input id="title" maxlength="200" placeholder="Call Mom" autocomplete="off" required>
+      <label for="when">When</label>
+      <input id="when" type="datetime-local" required>
+      <button>Save</button>
+      <p id="message" role="status"></p>
+    </form>
+    <h2>Saved reminders</h2>
+    <ul id="list"></ul>
+    </div>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
