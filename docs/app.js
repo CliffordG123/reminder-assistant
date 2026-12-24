@@ -10,6 +10,8 @@ const alertsButton = document.querySelector("#alerts-button");
 const form = document.querySelector("#form");
 const title = document.querySelector("#title");
 const when = document.querySelector("#when");
+const repeat = document.querySelector("#repeat");
+const alertsOn = document.querySelector("#alerts-on");
 const button = form.querySelector("button");
 const cancel = document.querySelector("#cancel");
 const message = document.querySelector("#message");
@@ -52,18 +54,19 @@ let editingId = null; // the reminder being changed, or null when adding a new o
 function startEdit(reminder) {
   editingId = reminder.id;
   title.value = reminder.title;
+  repeat.value = reminder.repeat ?? "";
   if (reminder.due_at > Date.now()) setWhen(reminder.due_at);
   else suggestTime();
   button.textContent = "Save changes";
   cancel.hidden = false;
   message.textContent = "";
-  form.scrollIntoView({ block: "center" });
   title.focus();
 }
 
 function stopEdit() {
   editingId = null;
   title.value = "";
+  repeat.value = "";
   suggestTime();
   button.textContent = "Save";
   cancel.hidden = true;
@@ -102,6 +105,7 @@ async function showReminders() {
     const item = document.createElement("li");
     const time = document.createElement("span");
     time.textContent = new Date(reminder.due_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
+      + ({ daily: " (every day)", weekly: " (every week)" }[reminder.repeat] ?? "")
       + (reminder.sent_at ? " (sent)" : reminder.failed_at ? " (could not send)" : "");
     const words = document.createElement("div");
     words.append(reminder.title, time);
@@ -117,6 +121,10 @@ form.addEventListener("submit", async (event) => {
   message.textContent = "Saving...";
   try {
     const reminder = { title: title.value, dueAt: new Date(when.value).getTime() };
+    if (repeat.value) {
+      reminder.repeat = repeat.value;
+      reminder.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    }
     if (editingId === null) await askMax("/reminders", reminder);
     else await askMax(`/reminders/${editingId}`, reminder, "PUT");
     stopEdit();
@@ -171,7 +179,8 @@ async function addThisPhone() {
     applicationServerKey: pushKey,
   });
   await askMax("/devices", subscription.toJSON());
-  alertsMessage.textContent = "Alerts are on for this device.";
+  alertsMessage.textContent = "";
+  alertsOn.hidden = false;
   alertsButton.hidden = true;
 }
 

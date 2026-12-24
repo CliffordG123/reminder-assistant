@@ -1,5 +1,6 @@
 import { sendDueReminders } from "./alerts.js";
 import { fromBase64Url } from "./push.js";
+import { isTimeZone, localTime, REPEAT_DAYS } from "./repeat.js";
 
 // LESSON 1: a tiny backend.
 //
@@ -68,12 +69,21 @@ function hasLength(value, length) {
 function findProblem(title, dueAt) {
   if (title === "" || title.length > 200) return "Please type a reminder.";
   if (!Number.isSafeInteger(dueAt) || dueAt <= Date.now()) return "Please pick a time in the future.";
+  if (dueAt > Date.now() + 10 * 365 * 24 * 60 * 60 * 1000) return "Please pick a time in the next 10 years.";
 }
 
 async function readReminder(request) {
   const body = await request.json().catch(() => null);
   const title = typeof body?.title === "string" ? body.title.trim() : "";
-  return { title, dueAt: body?.dueAt, problem: findProblem(title, body?.dueAt) };
+  const dueAt = body?.dueAt;
+  const repeat = body?.repeat ?? null;
+  let problem = findProblem(title, dueAt);
+  if (!problem && repeat !== null && !(Object.hasOwn(REPEAT_DAYS, repeat) && isTimeZone(body.timeZone))) {
+    problem = "That repeat won't work.";
+  }
+  if (problem) return { problem };
+  const zone = repeat && body.timeZone;
+  return { values: [title, dueAt, repeat, zone, zone && localTime(dueAt, zone)] };
 }
 
 async function answer(request, env) {
@@ -93,17 +103,17 @@ async function answer(request, env) {
   // Show every saved reminder, soonest first.
   if (route === "GET /reminders") {
     const { results } = await env.DB.prepare(
-      "SELECT id, title, due_at, sent_at, failed_at FROM reminders ORDER BY due_at DESC LIMIT 100"
+      "SELECT id, title, due_at, sent_at, failed_at, repeat FROM reminders ORDER BY due_at DESC LIMIT 100"
     ).all();
     return Response.json(results.reverse());
   }
 
   // Save a new reminder.
   if (route === "POST /reminders") {
-    const { title, dueAt, problem } = await readReminder(request);
+    const { values, problem } = await readReminder(request);
     if (problem) return Response.json({ error: problem }, { status: 400 });
-    await env.DB.prepare("INSERT INTO reminders (title, due_at) VALUES (?, ?)")
-      .bind(title, dueAt).run();
+    await env.DB.prepare("INSERT INTO reminders (title, due_at, repeat, time_zone, local_time) VALUES (?, ?, ?, ?, ?)")
+      .bind(...values).run();
     return Response.json({ ok: true }, { status: 201 });
   }
 
@@ -115,13 +125,13 @@ async function answer(request, env) {
     if (one[1] === "DELETE") {
       result = await env.DB.prepare("DELETE FROM reminders WHERE id = ?").bind(id).run();
     } else {
-      const { title, dueAt, problem } = await readReminder(request);
+      const { values, problem } = await readReminder(request);
       if (problem) return Response.json({ error: problem }, { status: 400 });
       // A changed reminder starts fresh, so it will be sent at its new time.
       result = await env.DB.prepare(
-        `UPDATE reminders SET title = ?, due_at = ?, sent_at = NULL, failed_at = NULL,
+        `UPDATE reminders SET title = ?, due_at = ?, repeat = ?, time_zone = ?, local_time = ?, sent_at = NULL, failed_at = NULL,
          attempts = 0, next_attempt_at = NULL, last_error = NULL WHERE id = ?`
-      ).bind(title, dueAt, id).run();
+      ).bind(...values, id).run();
     }
     if (result.meta.changes === 0) {
       return Response.json({ error: "That reminder is gone." }, { status: 404 });

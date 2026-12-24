@@ -13,7 +13,10 @@
 </head>
 <body>
   <main>
-    <h1>Reminders</h1>
+    <header>
+      <h1>Reminders</h1>
+      <span id="alerts-on" hidden>Alerts on</span>
+    </header>
 
     <form id="lock" hidden>
       <label for="code">Your secret code</label>
@@ -29,9 +32,15 @@
     </section>
     <form id="form">
       <label for="title">Remind me to</label>
-      <input id="title" maxlength="200" placeholder="Call Mom" autocomplete="off" required>
+      <input id="title" maxlength="200" autocomplete="off" required>
       <label for="when">When</label>
       <input id="when" type="datetime-local" required>
+      <label for="repeat">Repeat</label>
+      <select id="repeat">
+        <option value="">Never</option>
+        <option value="daily">Every day</option>
+        <option value="weekly">Every week</option>
+      </select>
       <button>Save</button>
       <button id="cancel" type="button" class="quiet" hidden>Cancel</button>
       <p id="message" role="status"></p>
