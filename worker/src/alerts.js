@@ -15,7 +15,7 @@ export async function sendDueReminders(env, isDue, assistantName) {
 
   const { results: waiting } = await env.DB.prepare(
     `SELECT id, title, due_at, attempts, repeat, time_zone, local_time FROM reminders
-     WHERE sent_at IS NULL AND failed_at IS NULL AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+     WHERE sent_at IS NULL AND failed_at IS NULL AND done_at IS NULL AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
      ORDER BY due_at LIMIT 5`
   ).bind(now).all();
 

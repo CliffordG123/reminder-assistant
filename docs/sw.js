@@ -8,15 +8,22 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(alert.title ?? "Reminders", {
     body: alert.body ?? "You have a reminder.",
     icon: "icon-192.png",
+    data: alert.id,
     tag: alert.id ? `reminder-${alert.id}` : undefined,
   }));
 });
 
-// Tapping an alert opens the app.
+// Tapping an alert opens the app. First leave a note, so the app knows which alert it was.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {
+    if (event.notification.data) {
+      const notes = await caches.open("tapped");
+      await notes.put("tapped", new Response(event.notification.data));
+    }
     const [open] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    return open ? open.focus() : self.clients.openWindow("./");
+    if (!open) return self.clients.openWindow("./");
+    open.postMessage("tapped");
+    return open.focus();
   })());
 });

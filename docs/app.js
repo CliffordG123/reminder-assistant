@@ -106,13 +106,99 @@ async function showReminders() {
     const time = document.createElement("span");
     time.textContent = new Date(reminder.due_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
       + ({ daily: " (every day)", weekly: " (every week)" }[reminder.repeat] ?? "")
-      + (reminder.sent_at ? " (sent)" : reminder.failed_at ? " (could not send)" : "");
+      + (reminder.done_at ? " (done)" : reminder.sent_at ? " (sent)" : reminder.failed_at ? " (could not send)" : "");
     const words = document.createElement("div");
     words.append(reminder.title, time);
-    item.append(words, smallButton("Edit", reminder, startEdit), smallButton("Delete", reminder, deleteReminder));
+    item.append(words);
+    if (reminder.done_at) item.append(smallButton("Delete", reminder, deleteReminder));
+    else if (reminder.sent_at) item.append(smallButton("Snooze", reminder, openSnooze), smallButton("Done", reminder, finish));
+    else item.append(smallButton("Edit", reminder, startEdit), smallButton("Delete", reminder, deleteReminder));
     list.append(item);
   }
 }
+
+// ---- Snooze and Done -----------------------------------------
+const snooze = document.querySelector("#snooze");
+const snoozeMessage = document.querySelector("#snooze-message");
+const tomorrowButton = document.querySelector("[data-snooze=tomorrow]");
+let snoozing; // the reminder shown in the box
+
+// Tomorrow, at the clock time the reminder first went off.
+function tomorrow(dueAt) {
+  const time = new Date(dueAt);
+  const day = new Date();
+  day.setDate(day.getDate() + 1);
+  day.setHours(time.getHours(), time.getMinutes(), 0, 0);
+  return day.getTime();
+}
+
+function openSnooze(reminder) {
+  snoozing = reminder;
+  document.querySelector("#snooze-title").textContent = reminder.title;
+  const clock = new Date(tomorrow(reminder.due_at)).toLocaleTimeString([], { timeStyle: "short" });
+  tomorrowButton.textContent = `Snooze until tomorrow, ${clock}`;
+  snoozeMessage.textContent = "";
+  if (!snooze.open) snooze.showModal();
+}
+
+async function snoozeUntil(reminder, dueAt) {
+  const later = { title: reminder.title, dueAt };
+  // A repeating reminder keeps its own schedule, so its snooze is an extra one-time reminder.
+  if (reminder.repeat) await askMax("/reminders", later);
+  else await askMax(`/reminders/${reminder.id}`, later, "PUT");
+}
+
+async function markDone(reminder) {
+  // A repeating reminder has already moved to its next time, so there is nothing to change.
+  if (!reminder.repeat) await askMax(`/reminders/${reminder.id}/done`, undefined, "POST");
+}
+
+async function finish(reminder) {
+  try {
+    await markDone(reminder);
+    message.textContent = "";
+  } catch (error) {
+    message.textContent = error.message;
+  }
+  await showReminders().catch(() => {});
+}
+
+snooze.addEventListener("click", async (event) => {
+  const tapped = event.target.closest("button");
+  if (!tapped) return;
+  if (tapped.id === "close") return snooze.close();
+  const buttons = snooze.querySelectorAll("button");
+  buttons.forEach((b) => { b.disabled = true; }); // so a double tap can't do it twice
+  try {
+    if (tapped.id === "done") await markDone(snoozing);
+    else {
+      const choice = tapped.dataset.snooze;
+      await snoozeUntil(snoozing, choice === "tomorrow" ? tomorrow(snoozing.due_at) : Date.now() + choice * 60_000);
+    }
+    snooze.close();
+    await showReminders().catch(() => {});
+  } catch (error) {
+    snoozeMessage.textContent = error.message;
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+});
+
+// Did you just tap an alert? The helper (sw.js) left a note saying which one.
+async function checkTapped() {
+  if (app.hidden || !("caches" in window)) return;
+  const notes = await caches.open("tapped");
+  const note = await notes.match("tapped");
+  if (!note || !(await notes.delete("tapped"))) return;
+  const [id, dueAt] = (await note.text()).split("-").map(Number);
+  const reminder = (await askMax("/reminders")).find((r) => r.id === id);
+  // Skip old alerts: ones already done, deleted, or moved to another time.
+  if (!reminder || reminder.done_at || (!reminder.repeat && reminder.due_at !== dueAt)) return;
+  openSnooze({ ...reminder, due_at: dueAt });
+}
+
+const showTapped = () => checkTapped().catch((error) => { message.textContent = error.message; });
+navigator.serviceWorker?.addEventListener("message", showTapped);
 
 // When you click Save, send the reminder to the backend.
 form.addEventListener("submit", async (event) => {
@@ -206,6 +292,7 @@ async function openApp() {
   lock.hidden = true;
   app.hidden = false;
   suggestTime();
+  showTapped();
   prepareAlerts().catch((error) => { alertsMessage.textContent = error.message; });
 }
 
@@ -224,7 +311,9 @@ lock.addEventListener("submit", async (event) => {
 
 // Refresh the list whenever you come back to the app.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !app.hidden) showReminders().catch(() => {});
+  if (document.hidden || app.hidden) return;
+  showReminders().catch(() => {});
+  showTapped();
 });
 
 if (localStorage.getItem("code")) {

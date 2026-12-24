@@ -105,12 +105,13 @@ async function answer(request, env) {
     return Response.json({ error: "Wrong code." }, { status: 401 });
   }
 
-  // Show every saved reminder, soonest first.
+  // Show saved reminders, soonest first. Finished ones go at the bottom, newest first.
   if (route === "GET /reminders") {
     const { results } = await env.DB.prepare(
-      "SELECT id, title, due_at, sent_at, failed_at, repeat FROM reminders ORDER BY due_at DESC LIMIT 100"
+      `SELECT id, title, due_at, sent_at, failed_at, done_at, repeat FROM reminders
+       ORDER BY done_at IS NOT NULL, CASE WHEN done_at IS NULL THEN due_at ELSE -done_at END LIMIT 100`
     ).all();
-    return Response.json(results.reverse());
+    return Response.json(results);
   }
 
   // Save a new reminder.
@@ -134,13 +135,22 @@ async function answer(request, env) {
       if (problem) return Response.json({ error: problem }, { status: 400 });
       // A changed reminder starts fresh, so it will be sent at its new time.
       result = await env.DB.prepare(
-        `UPDATE reminders SET title = ?, due_at = ?, repeat = ?, time_zone = ?, local_time = ?, sent_at = NULL, failed_at = NULL,
+        `UPDATE reminders SET title = ?, due_at = ?, repeat = ?, time_zone = ?, local_time = ?, sent_at = NULL, failed_at = NULL, done_at = NULL,
          attempts = 0, next_attempt_at = NULL, last_error = NULL WHERE id = ?`
       ).bind(...values, id).run();
     }
     if (result.meta.changes === 0) {
       return Response.json({ error: "That reminder is gone." }, { status: 404 });
     }
+    return Response.json({ ok: true });
+  }
+
+  // Mark a one-time reminder as finished, like /reminders/3/done
+  const done = route.match(/^POST \/reminders\/(\d{1,15})\/done$/);
+  if (done) {
+    const result = await env.DB.prepare("UPDATE reminders SET done_at = ? WHERE id = ? AND repeat IS NULL")
+      .bind(Date.now(), Number(done[1])).run();
+    if (result.meta.changes === 0) return Response.json({ error: "That reminder is gone." }, { status: 404 });
     return Response.json({ ok: true });
   }
 

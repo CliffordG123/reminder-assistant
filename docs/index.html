@@ -49,6 +49,16 @@
     <ul id="list"></ul>
     </div>
   </main>
+
+  <dialog id="snooze" aria-labelledby="snooze-title">
+    <h2 id="snooze-title"></h2>
+    <button type="button" data-snooze="10">Snooze 10 minutes</button>
+    <button type="button" data-snooze="60">Snooze 1 hour</button>
+    <button type="button" data-snooze="tomorrow"></button>
+    <button type="button" id="done">Done</button>
+    <button type="button" id="close" class="quiet">Close</button>
+    <p id="snooze-message" role="status"></p>
+  </dialog>
   <script type="module" src="app.js"></script>
 </body>
 </html>
