@@ -15,3 +15,4 @@ Cloudflare Worker with a cron schedule (backend), Cloudflare D1 (database), Web 
 - Keep replies short. The user finds long messages hard to follow.
 - Do not open side panels in the Claude app (browser, terminal, files). The user dislikes them.
   Give a link to open in their own browser, and run checks for them.
+- The app is called "Reminders" (it was "Max" at first; the user dropped that name).

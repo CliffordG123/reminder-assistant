@@ -1,4 +1,4 @@
-// The page: it talks to Max's backend and shows what comes back.
+// The page: it talks to the backend and shows what comes back.
 import { API } from "./config.js";
 
 const lock = document.querySelector("#lock");
@@ -11,15 +11,16 @@ const form = document.querySelector("#form");
 const title = document.querySelector("#title");
 const when = document.querySelector("#when");
 const button = form.querySelector("button");
+const cancel = document.querySelector("#cancel");
 const message = document.querySelector("#message");
 const list = document.querySelector("#list");
 
-const CANT_REACH = "Can't reach Max. Is he running?";
+const CANT_REACH = "Can't connect. Check your internet and try again.";
 
-// Talk to Max. Every request carries your secret code.
-async function askMax(path, body) {
+// Talk to the backend. Every request carries your secret code.
+async function askMax(path, body, method = body ? "POST" : "GET") {
   const response = await fetch(API + path, {
-    method: body ? "POST" : "GET",
+    method,
     headers: {
       Authorization: `Bearer ${localStorage.getItem("code") ?? ""}`,
       ...(body && { "Content-Type": "application/json" }),
@@ -36,14 +37,63 @@ async function askMax(path, body) {
   return answer;
 }
 
-// Start the "When" box at one hour from now, in this device's own time zone.
-function suggestTime() {
-  const t = new Date(Date.now() + 60 * 60 * 1000);
+// Put a time in the "When" box, in this device's own time zone.
+function setWhen(time) {
+  const t = new Date(time);
   const two = (n) => String(n).padStart(2, "0");
   when.value = `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}T${two(t.getHours())}:${two(t.getMinutes())}`;
 }
 
-// Ask Max for every reminder and show them.
+const suggestTime = () => setWhen(Date.now() + 60 * 60 * 1000); // one hour from now
+
+// ---- Editing and deleting ------------------------------------
+let editingId = null; // the reminder being changed, or null when adding a new one
+
+function startEdit(reminder) {
+  editingId = reminder.id;
+  title.value = reminder.title;
+  if (reminder.due_at > Date.now()) setWhen(reminder.due_at);
+  else suggestTime();
+  button.textContent = "Save changes";
+  cancel.hidden = false;
+  message.textContent = "";
+  form.scrollIntoView({ block: "center" });
+  title.focus();
+}
+
+function stopEdit() {
+  editingId = null;
+  title.value = "";
+  suggestTime();
+  button.textContent = "Save";
+  cancel.hidden = true;
+}
+
+cancel.addEventListener("click", () => { stopEdit(); message.textContent = ""; });
+
+async function deleteReminder(reminder) {
+  if (!confirm(`Delete "${reminder.title}"?`)) return;
+  try {
+    await askMax(`/reminders/${reminder.id}`, undefined, "DELETE");
+    if (editingId === reminder.id) stopEdit();
+    message.textContent = "Deleted.";
+  } catch (error) {
+    message.textContent = error.message;
+  }
+  await showReminders().catch(() => {});
+}
+
+function smallButton(label, reminder, action) {
+  const small = document.createElement("button");
+  small.type = "button";
+  small.className = "quiet";
+  small.textContent = label;
+  small.setAttribute("aria-label", `${label} ${reminder.title}`);
+  small.addEventListener("click", () => action(reminder));
+  return small;
+}
+
+// Ask for every reminder and show them.
 async function showReminders() {
   const reminders = await askMax("/reminders");
   list.replaceChildren();
@@ -53,20 +103,23 @@ async function showReminders() {
     const time = document.createElement("span");
     time.textContent = new Date(reminder.due_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
       + (reminder.sent_at ? " (sent)" : reminder.failed_at ? " (could not send)" : "");
-    item.append(reminder.title, time);
+    const words = document.createElement("div");
+    words.append(reminder.title, time);
+    item.append(words, smallButton("Edit", reminder, startEdit), smallButton("Delete", reminder, deleteReminder));
     list.append(item);
   }
 }
 
-// When you click Save, send the reminder to Max.
+// When you click Save, send the reminder to the backend.
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   button.disabled = true;
   message.textContent = "Saving...";
   try {
-    await askMax("/reminders", { title: title.value, dueAt: new Date(when.value).getTime() });
-    title.value = "";
-    suggestTime();
+    const reminder = { title: title.value, dueAt: new Date(when.value).getTime() };
+    if (editingId === null) await askMax("/reminders", reminder);
+    else await askMax(`/reminders/${editingId}`, reminder, "PUT");
+    stopEdit();
     await showReminders();
     message.textContent = "Saved!";
   } catch (error) {
@@ -77,24 +130,24 @@ form.addEventListener("submit", async (event) => {
 });
 
 // ---- Alerts -------------------------------------------------
-let pushKey;       // Max's public key
+let pushKey;       // the backend's public key
 let registration;  // the helper (sw.js) that shows alerts while the app is closed
 
 async function prepareAlerts() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
     alertsMessage.textContent =
-      "To get alerts on iPhone: open this page in Safari, tap Share, tap Add to Home Screen, then open Max from there.";
+      "To get alerts on iPhone: open this page in Safari, tap Share, tap Add to Home Screen, then open it from there.";
     return;
   }
   if (Notification.permission === "denied") {
-    alertsMessage.textContent = "Alerts are blocked. Turn them on for Max in your phone's Settings, under Notifications.";
+    alertsMessage.textContent = "Alerts are blocked. Turn them on for Reminders in your phone's Settings, under Notifications.";
     return;
   }
   pushKey = (await askMax("/push-key")).key;
   await navigator.serviceWorker.register("sw.js");
   registration = await navigator.serviceWorker.ready;
   if (Notification.permission === "granted" && (await registration.pushManager.getSubscription())) {
-    await addThisPhone(); // Tell Max again, in case this phone's address changed.
+    await addThisPhone(); // Sign up again, in case this phone's address changed.
   } else {
     alertsMessage.textContent = "Alerts are off on this device.";
     alertsButton.hidden = false;
@@ -103,7 +156,7 @@ async function prepareAlerts() {
 
 async function addThisPhone() {
   let subscription = await registration.pushManager.getSubscription();
-  // If Max has a new key, the old sign-up no longer works. Make a new one.
+  // If the backend has a new key, the old sign-up no longer works. Make a new one.
   const usedKey = subscription?.options.applicationServerKey;
   if (usedKey) {
     const used = btoa(String.fromCharCode(...new Uint8Array(usedKey)))

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Max</title>
+  <title>Reminders</title>
   <meta name="theme-color" content="#11151c">
   <meta name="referrer" content="no-referrer">
   <link rel="manifest" href="manifest.webmanifest">
@@ -13,7 +13,7 @@
 </head>
 <body>
   <main>
-    <h1>Max</h1>
+    <h1>Reminders</h1>
 
     <form id="lock" hidden>
       <label for="code">Your secret code</label>
@@ -33,6 +33,7 @@
       <label for="when">When</label>
       <input id="when" type="datetime-local" required>
       <button>Save</button>
+      <button id="cancel" type="button" class="quiet" hidden>Cancel</button>
       <p id="message" role="status"></p>
     </form>
     <h2>Saved reminders</h2>

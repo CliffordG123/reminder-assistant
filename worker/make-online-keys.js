@@ -1,4 +1,4 @@
-// Makes Max's real keys and stores them in Cloudflare. Run this only once.
+// Makes the app's real keys and stores them in Cloudflare. Run this only once.
 // The private key goes straight to Cloudflare and is never saved on this PC.
 import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
@@ -28,5 +28,5 @@ if (result.status !== 0) {
   console.error("Cloudflare did not accept the keys.", result.stderr);
   process.exit(1);
 }
-writeFileSync(FILE, `Max's secret code:\n\n${code}\n\nKeep this private. Anyone with it can read your reminders.\n`, { flag: "wx" });
+writeFileSync(FILE, `Reminders secret code:\n\n${code}\n\nKeep this private. Anyone with it can read your reminders.\n`, { flag: "wx" });
 console.log("Keys stored. Code saved in my-secret-code.txt");

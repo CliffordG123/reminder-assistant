@@ -1,4 +1,4 @@
-# Max, a reminder assistant
+# Reminders
 
 A small personal app that sends reminders to an iPhone. A learning project.
 

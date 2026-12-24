@@ -13,7 +13,7 @@ import { fromBase64Url } from "./push.js";
 
 // ---- GAP 1 -------------------------------------------------
 // Give your assistant a name. Type it between the quotes.
-const assistantName = "Max";
+const assistantName = "Reminders";
 
 
 // ---- GAP 2 -------------------------------------------------
@@ -64,6 +64,18 @@ function hasLength(value, length) {
   }
 }
 
+// Check what was typed. Gives back an error message, or nothing if all is well.
+function findProblem(title, dueAt) {
+  if (title === "" || title.length > 200) return "Please type a reminder.";
+  if (!Number.isSafeInteger(dueAt) || dueAt <= Date.now()) return "Please pick a time in the future.";
+}
+
+async function readReminder(request) {
+  const body = await request.json().catch(() => null);
+  const title = typeof body?.title === "string" ? body.title.trim() : "";
+  return { title, dueAt: body?.dueAt, problem: findProblem(title, body?.dueAt) };
+}
+
 async function answer(request, env) {
   const route = `${request.method} ${new URL(request.url).pathname}`;
 
@@ -73,7 +85,7 @@ async function answer(request, env) {
   }
 
   // If the secret code was never set up, stay locked.
-  if (!env.ACCESS_CODE) return Response.json({ error: "Max is not set up yet." }, { status: 503 });
+  if (!env.ACCESS_CODE) return Response.json({ error: "The app is not set up yet." }, { status: 503 });
   if (!(await hasRightCode(request, env))) {
     return Response.json({ error: "Wrong code." }, { status: 401 });
   }
@@ -88,17 +100,33 @@ async function answer(request, env) {
 
   // Save a new reminder.
   if (route === "POST /reminders") {
-    const body = await request.json().catch(() => null);
-    const title = typeof body?.title === "string" ? body.title.trim() : "";
-    if (title === "" || title.length > 200) {
-      return Response.json({ error: "Please type a reminder." }, { status: 400 });
-    }
-    if (!Number.isSafeInteger(body.dueAt) || body.dueAt <= Date.now()) {
-      return Response.json({ error: "Please pick a time in the future." }, { status: 400 });
-    }
+    const { title, dueAt, problem } = await readReminder(request);
+    if (problem) return Response.json({ error: problem }, { status: 400 });
     await env.DB.prepare("INSERT INTO reminders (title, due_at) VALUES (?, ?)")
-      .bind(title, body.dueAt).run();
+      .bind(title, dueAt).run();
     return Response.json({ ok: true }, { status: 201 });
+  }
+
+  // Change or delete one reminder. The address ends with its number, like /reminders/3
+  const one = route.match(/^(PUT|DELETE) \/reminders\/(\d{1,15})$/);
+  if (one) {
+    const id = Number(one[2]);
+    let result;
+    if (one[1] === "DELETE") {
+      result = await env.DB.prepare("DELETE FROM reminders WHERE id = ?").bind(id).run();
+    } else {
+      const { title, dueAt, problem } = await readReminder(request);
+      if (problem) return Response.json({ error: problem }, { status: 400 });
+      // A changed reminder starts fresh, so it will be sent at its new time.
+      result = await env.DB.prepare(
+        `UPDATE reminders SET title = ?, due_at = ?, sent_at = NULL, failed_at = NULL,
+         attempts = 0, next_attempt_at = NULL, last_error = NULL WHERE id = ?`
+      ).bind(title, dueAt, id).run();
+    }
+    if (result.meta.changes === 0) {
+      return Response.json({ error: "That reminder is gone." }, { status: 404 });
+    }
+    return Response.json({ ok: true });
   }
 
   // The phone needs this public key before it can ask for alerts.
@@ -127,7 +155,7 @@ async function answer(request, env) {
 export default {
   // Cloudflare runs "fetch" every time someone visits the backend.
   async fetch(request, env = {}) {
-    // Browsers ask first (OPTIONS) before our web page may talk to Max.
+    // Browsers ask first (OPTIONS) before our web page may talk to the backend.
     const response = request.method === "OPTIONS"
       ? new Response(null, { status: 204 })
       : await answer(request, env);
@@ -135,7 +163,7 @@ export default {
     if (env.PAGE_ORIGIN) {
       response.headers.set("Access-Control-Allow-Origin", env.PAGE_ORIGIN);
       response.headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
-      response.headers.set("Access-Control-Allow-Methods", "GET, POST");
+      response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE");
     }
     return response;
   },

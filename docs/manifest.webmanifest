@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Max",
-  "short_name": "Max",
+  "name": "Reminders",
+  "short_name": "Reminders",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

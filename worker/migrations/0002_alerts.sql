@@ -1,4 +1,4 @@
--- Columns that help Max retry if an alert does not go through.
+-- Columns that help retry if an alert does not go through.
 ALTER TABLE reminders ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE reminders ADD COLUMN next_attempt_at INTEGER;
 ALTER TABLE reminders ADD COLUMN failed_at INTEGER;

@@ -5,15 +5,19 @@ body { margin: 0; background: #11151c; color: #eef1f6; font: 17px/1.45 system-ui
 main { max-width: 480px; margin: 0 auto; padding: calc(24px + env(safe-area-inset-top)) 20px 40px; }
 h1 { margin: 0 0 20px; font-size: 32px; }
 h2 { margin: 36px 0 12px; font-size: 18px; }
-form { display: grid; gap: 8px; }
+form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 label { color: #a9b4c4; font-size: 15px; }
-input { width: 100%; min-height: 48px; margin-bottom: 8px; padding: 10px 14px; border: 1px solid #3a4557; border-radius: 10px; background: #1b222d; color: inherit; font: inherit; }
+/* iPhone gives time boxes their own size. These lines make every box match. */
+input { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; height: 50px; margin-bottom: 8px; padding: 10px 14px; border: 1px solid #3a4557; border-radius: 10px; background: #1b222d; color: inherit; font: inherit; }
 button { min-height: 50px; border: 0; border-radius: 10px; background: #f2b84b; color: #1c1503; font: inherit; font-weight: 650; cursor: pointer; }
+.quiet { min-height: 44px; padding: 0 12px; background: #242d3a; color: #eef1f6; font-size: 15px; }
 button:disabled { opacity: .6; }
 :focus-visible { outline: 2px solid #f2b84b; outline-offset: 2px; }
 #message { min-height: 1.5em; margin: 4px 0 0; }
 ul { margin: 0; padding: 0; list-style: none; }
-li { padding: 14px 0; border-top: 1px solid #2a3341; overflow-wrap: anywhere; }
+input::-webkit-date-and-time-value { margin: 0; text-align: left; }
+li { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-top: 1px solid #2a3341; overflow-wrap: anywhere; }
+li div { flex: 1; min-width: 0; }
 li span { display: block; color: #a9b4c4; font-size: 15px; }
 #alerts { margin-bottom: 28px; }
 #alerts p { margin: 0 0 10px; color: #a9b4c4; }

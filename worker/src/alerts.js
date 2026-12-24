@@ -25,11 +25,11 @@ export async function sendDueReminders(env, isDue, assistantName) {
     // Claim it first, so two runs can't both send it. If we crash, it is retried later.
     const wait = Math.min(2 ** (reminder.attempts + 1), 60) * MINUTE;
     const claim = await env.DB.prepare(
-      "UPDATE reminders SET attempts = attempts + 1, next_attempt_at = ? WHERE id = ? AND attempts = ? AND sent_at IS NULL"
-    ).bind(now + wait, reminder.id, reminder.attempts).run();
+      "UPDATE reminders SET attempts = attempts + 1, next_attempt_at = ? WHERE id = ? AND attempts = ? AND due_at = ? AND sent_at IS NULL"
+    ).bind(now + wait, reminder.id, reminder.attempts, reminder.due_at).run();
     if (claim.meta.changes !== 1) continue;
 
-    const message = JSON.stringify({ id: reminder.id, title: assistantName, body: reminder.title });
+    const message = JSON.stringify({ id: `${reminder.id}-${reminder.due_at}`, title: assistantName, body: reminder.title });
     let sent = false;
     let problem = "no working phone";
     for (const device of [...devices]) {
@@ -49,14 +49,16 @@ export async function sendDueReminders(env, isDue, assistantName) {
       }
     }
 
+    // "attempts" and "due_at" must still match. If you edited it meanwhile, leave your edit alone.
+    const same = [reminder.id, reminder.attempts + 1, reminder.due_at];
     if (sent) {
-      await env.DB.prepare("UPDATE reminders SET sent_at = ?, last_error = NULL WHERE id = ?")
-        .bind(Date.now(), reminder.id).run();
+      await env.DB.prepare("UPDATE reminders SET sent_at = ?, last_error = NULL WHERE id = ? AND attempts = ? AND due_at = ?")
+        .bind(Date.now(), ...same).run();
     } else {
       console.warn(`Reminder ${reminder.id}: ${problem}`); // Never log the reminder's words.
       const failed = reminder.attempts + 1 >= MAX_ATTEMPTS ? Date.now() : null;
-      await env.DB.prepare("UPDATE reminders SET last_error = ?, failed_at = ? WHERE id = ?")
-        .bind(problem, failed, reminder.id).run();
+      await env.DB.prepare("UPDATE reminders SET last_error = ?, failed_at = ? WHERE id = ? AND attempts = ? AND due_at = ?")
+        .bind(problem, failed, ...same).run();
     }
   }
 }

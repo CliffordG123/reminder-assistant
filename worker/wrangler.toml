@@ -12,7 +12,7 @@ crons = ["* * * * *"]
 
 [vars]
 VAPID_SUBJECT = "https://cliffordg123.github.io"  # tells push services which site sends the alerts
-PAGE_ORIGIN = "https://cliffordg123.github.io"    # the only website allowed to talk to Max
+PAGE_ORIGIN = "https://cliffordg123.github.io"    # the only website allowed to use this backend
 
 # The database. "preview" is the practice one on this PC. The ids are not secrets.
 [[d1_databases]]

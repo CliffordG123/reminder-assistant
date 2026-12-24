@@ -52,7 +52,7 @@ export async function encrypt(message, device, fixed = {}) {
   return join(header, new Uint8Array(locked));
 }
 
-// A signed note that proves the alert really came from Max.
+// A signed note that proves the alert really came from this app.
 async function signedNote(origin, env) {
   const pub = fromBase64Url(env.VAPID_PUBLIC_KEY);
   const key = await crypto.subtle.importKey("jwk", {
