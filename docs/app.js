@@ -197,6 +197,9 @@ alertsButton.addEventListener("click", async () => {
   }
 });
 
+// Some iPhones ignore the "no zoom" setting on the page, so stop the pinch here too.
+document.addEventListener("gesturestart", (event) => event.preventDefault());
+
 // ---- Opening the app ----------------------------------------
 async function openApp() {
   await showReminders();

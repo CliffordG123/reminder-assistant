@@ -1,5 +1,5 @@
 :root { color-scheme: dark; }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; touch-action: pan-x pan-y; } /* fingers may scroll, but not zoom */
 [hidden] { display: none !important; }
 body { margin: 0; background: #11151c; color: #eef1f6; font: 17px/1.45 system-ui, sans-serif; }
 /* The screen stays still. Only the list scrolls, and only when it is too long to fit. */
